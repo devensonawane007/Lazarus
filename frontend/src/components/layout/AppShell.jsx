@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { api } from "../../services/api";
 import NotificationDrawer from "../NotificationDrawer";
 import ThemeToggle from "../ui/ThemeToggle";
@@ -28,19 +28,12 @@ import {
 
 export default function AppShell({ children, activeTab, onTabChange, pageTitle, subtitle }) {
   const navigate = useNavigate();
-  const location = useLocation();
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const userRole = (user.role || "CREATOR").toUpperCase();
 
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    loadUnreadCount();
-    const interval = setInterval(loadUnreadCount, 45000); // 45s poll
-    return () => clearInterval(interval);
-  }, []);
 
   const loadUnreadCount = async () => {
     try {
@@ -50,6 +43,12 @@ export default function AppShell({ children, activeTab, onTabChange, pageTitle, 
       // safe fallback
     }
   };
+
+  useEffect(() => {
+    loadUnreadCount();
+    const interval = setInterval(loadUnreadCount, 45000); // 45s poll
+    return () => clearInterval(interval);
+  }, []);
 
   const handleLogout = () => {
     api.auth.logout();

@@ -1,0 +1,39 @@
+# ROC — EXECUTION LEDGER & CONTINUOUS STATE
+
+**Branch:** `revival/v3`  
+**Financial Firewall:** ACTIVE — $0.00 spent, no paid upgrades, no billing enabled, no paid APIs invoked.  
+**Last Updated:** December 19, 2026
+
+---
+
+## Completed & Verified Milestones
+
+| Commit | Milestone | Verification Evidence |
+| :--- | :--- | :--- |
+| `466fbeb` | Backend-first security hardening, YouTube OAuth provider, AES-256-GCM AAD bundles, OAuth HMAC state manager, CreatorStudio OAuth callback states, 8 V3 docs | 6/6 backend test suites passed |
+| `3e3eb3d` | Blocked `ADMIN` self-registration (403), email-only login, prod JWT fail-fast, bcrypt cost 12, security headers, sliding-window rate limiters, `/api/health` + `/api/ready`, BigInt JSON replacer, pagination clamping, Brand profile & campaign lifecycle APIs, Admin campaign moderation & sync retry, 12 additive Prisma indexes synced to Neon, React `ErrorBoundary`, SEO/OG tags | 7/7 backend test suites passed against live Neon; `npx prisma db push` synced; `vite build` passed |
+| `5ba499e` | Route-level code splitting (`React.lazy`), multi-stage non-root `backend/Dockerfile`, `http(s)` deliverable URL validation | Initial JS bundle dropped 953 kB → 727 kB (276 kB → 228 kB gzipped); `vite build` & production readiness tests passed |
+| *In Progress* | Market research (`ROC_MARKET_RESEARCH.md`), non-breaking `npm audit fix` (backend critical `proxy-addr` + high deps; frontend high `react-router`), ESLint cleanup | Running `npm audit fix` (`task-2818`) |
+
+---
+
+## Known Blockers & External Requirements (Zero-Cost Firewall)
+
+1. **Live OAuth Provider Credentials (Operator Action):**
+   - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (free Google Cloud OAuth project, no billing required for YouTube Data API v3 free quota).
+   - `INSTAGRAM_CLIENT_ID` / `INSTAGRAM_CLIENT_SECRET` (requires Meta Developer App Review).
+   - `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` (free Twitch Developer Console app).
+2. **Prisma v7 Breaking Upgrade:**
+   - `npm audit` reports 2 dev/config transitive advisories (`deepmerge-ts`, `effect`) inside `prisma@6.19.3` whose fix requires breaking upgrade to `prisma@7.10.1`. Left on v6.x intentionally; re-evaluate during scheduled major upgrade cycle.
+3. **100M Scale Infrastructure (External Cloud Required):**
+   - Replace in-memory rate limiter and OAuth nonce cache with Redis cluster.
+   - Move sync jobs from synchronous HTTP to durable queue (BullMQ/SQS).
+   - Add CDN/WAF and read replicas.
+
+---
+
+## Next Highest-Priority Actionable Tasks
+
+1. Verify `npm audit fix` completion (`task-2818`), re-run `npm audit --omit=dev` on both apps, verify 7/7 backend tests + frontend build still pass after dependency updates.
+2. Clean remaining unused-import/variable ESLint errors in frontend.
+3. Commit and push verified security dependency patch + ROC docs to `origin/revival/v3`.
