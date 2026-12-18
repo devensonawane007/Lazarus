@@ -2,16 +2,25 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const prisma = require("../db/prisma");
 const { JWT_SECRET } = require("../middleware/auth.middleware");
+const {
+  isValidEmail,
+  validatePassword,
+  sanitizeString,
+  parseStringArray
+} = require("../utils/validate");
 
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
 
-const normalizeRole = (role) => {
-  if (!role) return "CREATOR";
-  const upper = role.toUpperCase();
-  if (["CREATOR", "BRAND", "INVESTOR", "ADMIN"].includes(upper)) {
+// Security: Never permit public self-registration as ADMIN.
+const PUBLIC_ROLES = ["CREATOR", "BRAND", "INVESTOR"];
+
+const normalizePublicRole = (role) => {
+  if (!role || typeof role !== "string") return "CREATOR";
+  const upper = role.toUpperCase().trim();
+  if (PUBLIC_ROLES.includes(upper)) {
     return upper;
   }
-  return "CREATOR";
+  return null;
 };
 
 /**
@@ -19,24 +28,43 @@ const normalizeRole = (role) => {
  */
 const register = async (req, res, next) => {
   try {
-    const { email, password, name, role, companyName, organization, niches } = req.body;
+    const { email, password, name, role, companyName, organization, niches } = req.body || {};
 
-    if (!email || !password || !name) {
+    if (!isValidEmail(email)) {
       return res.status(400).json({
         success: false,
-        message: "Email, password, and name are required"
+        message: "A valid email address is required"
       });
     }
 
-    if (password.length < 6) {
+    const cleanName = sanitizeString(name, 120);
+    if (cleanName.length < 2) {
       return res.status(400).json({
         success: false,
-        message: "Password must be at least 6 characters"
+        message: "Name must be at least 2 characters"
       });
     }
+
+    const pwdCheck = validatePassword(password);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: pwdCheck.message
+      });
+    }
+
+    const assignedRole = normalizePublicRole(role);
+    if (!assignedRole) {
+      return res.status(403).json({
+        success: false,
+        message: "Invalid or disallowed role for public registration"
+      });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
 
     const existingUser = await prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() }
+      where: { email: normalizedEmail }
     });
 
     if (existingUser) {
@@ -46,16 +74,15 @@ const register = async (req, res, next) => {
       });
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
-    const assignedRole = normalizeRole(role);
+    const passwordHash = await bcrypt.hash(password, 12);
 
     // Create user with corresponding role profile in a transaction
     const user = await prisma.$transaction(async (tx) => {
       const newUser = await tx.user.create({
         data: {
-          email: email.toLowerCase().trim(),
+          email: normalizedEmail,
           passwordHash,
-          name: name.trim(),
+          name: cleanName,
           role: assignedRole
         }
       });
@@ -64,21 +91,21 @@ const register = async (req, res, next) => {
         await tx.creatorProfile.create({
           data: {
             userId: newUser.id,
-            niches: Array.isArray(niches) ? niches : []
+            niches: parseStringArray(niches, { maxItems: 15, maxItemLength: 40, caseTransform: "lower" })
           }
         });
       } else if (assignedRole === "BRAND") {
         await tx.brandProfile.create({
           data: {
             userId: newUser.id,
-            companyName: companyName || name.trim()
+            companyName: sanitizeString(companyName, 120) || cleanName
           }
         });
       } else if (assignedRole === "INVESTOR") {
         await tx.investorProfile.create({
           data: {
             userId: newUser.id,
-            organization: organization || ""
+            organization: sanitizeString(organization, 120)
           }
         });
       }
@@ -113,26 +140,21 @@ const register = async (req, res, next) => {
 };
 
 /**
- * Login user
+ * Login user (email-only lookup to prevent name-collision impersonation)
  */
 const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
-    if (!email || !password) {
+    if (!email || !password || typeof email !== "string" || typeof password !== "string") {
       return res.status(400).json({
         success: false,
         message: "Email and password are required"
       });
     }
 
-    const user = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: email.toLowerCase().trim() },
-          { name: email.trim() } // fallback support for name login
-        ]
-      },
+    const user = await prisma.user.findUnique({
+      where: { email: email.toLowerCase().trim() },
       include: {
         creatorProfile: true,
         brandProfile: true,
@@ -184,8 +206,109 @@ const getMe = async (req, res) => {
   });
 };
 
+/**
+ * Update current authenticated user account name
+ */
+const updateMe = async (req, res, next) => {
+  try {
+    const cleanName = sanitizeString(req.body?.name, 120);
+    if (cleanName.length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: "Name must be at least 2 characters"
+      });
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: req.user.id },
+      data: { name: cleanName },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        createdAt: true,
+        creatorProfile: true,
+        brandProfile: true,
+        investorProfile: true
+      }
+    });
+
+    res.json({
+      success: true,
+      message: "Account updated successfully",
+      user: updated
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Change password for authenticated user
+ */
+const changePassword = async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || typeof currentPassword !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Current password is required"
+      });
+    }
+
+    const pwdCheck = validatePassword(newPassword);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: pwdCheck.message
+      });
+    }
+
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be different from current password"
+      });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!isMatch) {
+      return res.status(401).json({
+        success: false,
+        message: "Current password is incorrect"
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await prisma.user.update({
+      where: { id: req.user.id },
+      data: { passwordHash }
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        actorId: req.user.id,
+        action: "USER_PASSWORD_CHANGED",
+        resourceType: "USER",
+        resourceId: req.user.id
+      }
+    });
+
+    res.json({
+      success: true,
+      message: "Password updated successfully"
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   register,
   login,
-  getMe
+  getMe,
+  updateMe,
+  changePassword
 };

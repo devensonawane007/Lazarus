@@ -1,5 +1,76 @@
 const prisma = require("../db/prisma");
 const MetricsService = require("../services/metrics.service");
+const {
+  clampPagination,
+  sanitizeString,
+  parseStringArray,
+  parsePositiveNumber,
+  isValidHttpUrl
+} = require("../utils/validate");
+
+/**
+ * Get authenticated Brand Profile
+ */
+const getBrandProfile = async (req, res, next) => {
+  try {
+    const profile = await prisma.brandProfile.findUnique({
+      where: { userId: req.user.id },
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        _count: { select: { campaigns: true, collaborations: true } }
+      }
+    });
+
+    if (!profile) {
+      return res.status(404).json({ success: false, message: "Brand profile not found" });
+    }
+
+    res.json({ success: true, profile });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Update authenticated Brand Profile
+ */
+const updateBrandProfile = async (req, res, next) => {
+  try {
+    const { companyName, website, industry, description } = req.body || {};
+
+    if (website !== undefined && website !== "" && !isValidHttpUrl(website)) {
+      return res.status(400).json({
+        success: false,
+        message: "Website must be a valid http(s) URL"
+      });
+    }
+
+    const profile = await prisma.brandProfile.upsert({
+      where: { userId: req.user.id },
+      update: {
+        ...(companyName !== undefined && { companyName: sanitizeString(companyName, 120) }),
+        ...(website !== undefined && { website: sanitizeString(website, 300) }),
+        ...(industry !== undefined && { industry: sanitizeString(industry, 80) }),
+        ...(description !== undefined && { description: sanitizeString(description, 1000) })
+      },
+      create: {
+        userId: req.user.id,
+        companyName: sanitizeString(companyName, 120) || req.user.name,
+        website: sanitizeString(website, 300),
+        industry: sanitizeString(industry, 80),
+        description: sanitizeString(description, 1000)
+      }
+    });
+
+    res.json({
+      success: true,
+      message: "Brand profile updated successfully",
+      profile
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 /**
  * Create a new brand campaign with targeting criteria
@@ -18,45 +89,45 @@ const createCampaign = async (req, res, next) => {
       deliverables,
       deadline,
       brandName
-    } = req.body;
+    } = req.body || {};
 
-    if (!title || !budget) {
+    const cleanTitle = sanitizeString(title, 180);
+    const parsedBudget = parsePositiveNumber(budget, { min: 1, max: 1e9 });
+
+    if (!cleanTitle || parsedBudget === null) {
       return res.status(400).json({
         success: false,
-        message: "Title and budget are required"
+        message: "A valid title and positive budget are required"
       });
     }
 
     const brandProfile = await prisma.brandProfile.upsert({
       where: { userId },
       update: {
-        companyName: brandName || undefined
+        ...(brandName && { companyName: sanitizeString(brandName, 120) })
       },
       create: {
         userId,
-        companyName: brandName || req.user.name
+        companyName: sanitizeString(brandName, 120) || req.user.name
       }
     });
 
-    const normalizedNiches = Array.isArray(niches)
-      ? niches.map((n) => n.toLowerCase().trim())
-      : [];
-
-    const normalizedPlatforms = Array.isArray(targetPlatforms)
-      ? targetPlatforms.map((p) => p.toUpperCase().trim())
-      : [];
+    const normalizedNiches = parseStringArray(niches, { maxItems: 15, maxItemLength: 40, caseTransform: "lower" });
+    const normalizedPlatforms = parseStringArray(targetPlatforms, { maxItems: 10, maxItemLength: 20, caseTransform: "upper" });
+    const parsedMinFollowers = minFollowers !== undefined ? parsePositiveNumber(minFollowers, { min: 0, max: 1e9 }) : 0;
+    const parsedMinEngagement = minEngagementRate !== undefined ? parsePositiveNumber(minEngagementRate, { min: 0, max: 100 }) : 0;
 
     const campaign = await prisma.campaign.create({
       data: {
         brandProfileId: brandProfile.id,
-        title,
-        description: description || "",
+        title: cleanTitle,
+        description: sanitizeString(description, 4000),
         niches: normalizedNiches,
         targetPlatforms: normalizedPlatforms,
-        minFollowers: minFollowers ? Number(minFollowers) : 0,
-        minEngagementRate: minEngagementRate ? Number(minEngagementRate) : 0.0,
-        budget: Number(budget),
-        deliverables: deliverables || "",
+        minFollowers: parsedMinFollowers ?? 0,
+        minEngagementRate: parsedMinEngagement ?? 0,
+        budget: parsedBudget,
+        deliverables: sanitizeString(deliverables, 2000),
         deadline: deadline ? new Date(deadline) : null,
         status: "OPEN"
       },
@@ -79,9 +150,79 @@ const createCampaign = async (req, res, next) => {
         minEngagementRate: campaign.minEngagementRate,
         budget: campaign.budget,
         deliverables: campaign.deliverables,
+        status: campaign.status,
         createdAt: campaign.createdAt,
         applicants: []
       }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Update or pause/close an owned brand campaign
+ */
+const updateCampaign = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const brandProfile = await prisma.brandProfile.findUnique({
+      where: { userId: req.user.id }
+    });
+
+    const existing = await prisma.campaign.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: "Campaign not found" });
+    }
+    if (!brandProfile || existing.brandProfileId !== brandProfile.id) {
+      if (req.user.role !== "ADMIN") {
+        return res.status(403).json({
+          success: false,
+          message: "Forbidden: You can only modify campaigns you own"
+        });
+      }
+    }
+
+    const { title, description, niches, targetPlatforms, minFollowers, minEngagementRate, budget, deliverables, deadline, status } = req.body || {};
+
+    const allowedStatuses = ["OPEN", "CLOSED", "DRAFT", "COMPLETED"];
+    let nextStatus = undefined;
+    if (status !== undefined) {
+      const upper = String(status).toUpperCase().trim();
+      if (!allowedStatuses.includes(upper)) {
+        return res.status(400).json({
+          success: false,
+          message: `Invalid campaign status. Must be one of: ${allowedStatuses.join(", ")}`
+        });
+      }
+      nextStatus = upper;
+    }
+
+    const parsedBudget = budget !== undefined ? parsePositiveNumber(budget, { min: 1, max: 1e9 }) : undefined;
+    if (budget !== undefined && parsedBudget === null) {
+      return res.status(400).json({ success: false, message: "Budget must be a positive number" });
+    }
+
+    const updated = await prisma.campaign.update({
+      where: { id },
+      data: {
+        ...(title !== undefined && { title: sanitizeString(title, 180) }),
+        ...(description !== undefined && { description: sanitizeString(description, 4000) }),
+        ...(Array.isArray(niches) && { niches: parseStringArray(niches, { maxItems: 15, maxItemLength: 40, caseTransform: "lower" }) }),
+        ...(Array.isArray(targetPlatforms) && { targetPlatforms: parseStringArray(targetPlatforms, { maxItems: 10, maxItemLength: 20, caseTransform: "upper" }) }),
+        ...(minFollowers !== undefined && { minFollowers: parsePositiveNumber(minFollowers, { min: 0, max: 1e9 }) ?? 0 }),
+        ...(minEngagementRate !== undefined && { minEngagementRate: parsePositiveNumber(minEngagementRate, { min: 0, max: 100 }) ?? 0 }),
+        ...(parsedBudget !== undefined && { budget: parsedBudget }),
+        ...(deliverables !== undefined && { deliverables: sanitizeString(deliverables, 2000) }),
+        ...(deadline !== undefined && { deadline: deadline ? new Date(deadline) : null }),
+        ...(nextStatus !== undefined && { status: nextStatus })
+      }
+    });
+
+    res.json({
+      success: true,
+      message: "Campaign updated successfully",
+      campaign: updated
     });
   } catch (error) {
     next(error);
@@ -363,31 +504,39 @@ const updateApplicationStatus = async (req, res, next) => {
  */
 const discoverCreators = async (req, res, next) => {
   try {
-    const { query, niche, platform, minFollowers, page = 1, limit = 15 } = req.query;
+    const { query, niche, platform, minFollowers } = req.query;
+    const { page, limit, skip } = clampPagination(req.query, { defaultLimit: 15, maxLimit: 50 });
 
-    let whereClause = {};
+    const whereClause = {};
 
     if (niche) {
-      whereClause.niches = { has: niche.toLowerCase().trim() };
+      whereClause.niches = { has: sanitizeString(niche, 40).toLowerCase() };
     }
 
     if (platform) {
-      whereClause.socialAccounts = {
-        some: {
-          platform: platform.toUpperCase().trim(),
-          status: "CONNECTED"
-        }
-      };
+      const upper = sanitizeString(platform, 20).toUpperCase();
+      if (["YOUTUBE", "INSTAGRAM", "TWITCH"].includes(upper)) {
+        whereClause.socialAccounts = {
+          some: {
+            platform: upper,
+            status: "CONNECTED"
+          }
+        };
+      }
     }
 
     if (query) {
-      whereClause.OR = [
-        { bio: { contains: query, mode: "insensitive" } },
-        { user: { name: { contains: query, mode: "insensitive" } } }
-      ];
+      const cleanQuery = sanitizeString(query, 100);
+      if (cleanQuery) {
+        whereClause.OR = [
+          { bio: { contains: cleanQuery, mode: "insensitive" } },
+          { user: { name: { contains: cleanQuery, mode: "insensitive" } } }
+        ];
+      }
     }
 
-    const skip = (Number(page) - 1) * Number(limit);
+    const parsedMinFollowers =
+      minFollowers !== undefined ? parsePositiveNumber(minFollowers, { min: 0, max: 1e9 }) : null;
 
     const [creators, total] = await Promise.all([
       prisma.creatorProfile.findMany({
@@ -398,20 +547,16 @@ const discoverCreators = async (req, res, next) => {
           contents: { take: 3, orderBy: { viewCount: "desc" } }
         },
         skip,
-        take: Number(limit),
+        take: limit,
         orderBy: { updatedAt: "desc" }
       }),
       prisma.creatorProfile.count({ where: whereClause })
     ]);
 
-    // Format safe verified discovery cards
-    const discoveryList = creators.map((cr) => {
-      let totalReach = 0;
-      cr.socialAccounts.forEach((acc) => {
-        // Parse followers
-        const f = parseInt(cr.followers || "0", 10);
-        totalReach = Math.max(totalReach, isNaN(f) ? 0 : f);
-      });
+    // Format safe verified discovery cards and apply numeric minFollowers filter
+    let discoveryList = creators.map((cr) => {
+      const parsedFollowers = parseInt(String(cr.followers || "0").replace(/[^0-9]/g, ""), 10);
+      const numericReach = Number.isFinite(parsedFollowers) ? parsedFollowers : 0;
 
       return {
         creatorId: cr.id,
@@ -423,7 +568,8 @@ const discoverCreators = async (req, res, next) => {
           username: s.username,
           avatarUrl: s.avatarUrl
         })),
-        verifiedReach: totalReach || cr.followers || "Verified Account",
+        verifiedReach: numericReach || cr.followers || "Not synced",
+        numericReach,
         avgViews: cr.avgViews || "N/A",
         featuredContent: cr.contents.map((c) => ({
           title: c.title,
@@ -434,14 +580,20 @@ const discoverCreators = async (req, res, next) => {
       };
     });
 
+    if (parsedMinFollowers !== null && parsedMinFollowers > 0) {
+      discoveryList = discoveryList.filter((c) => c.numericReach >= parsedMinFollowers);
+    }
+
     res.json({
       success: true,
       creators: discoveryList,
       pagination: {
-        total,
-        page: Number(page),
-        limit: Number(limit),
-        totalPages: Math.ceil(total / Number(limit))
+        total: parsedMinFollowers && parsedMinFollowers > 0 ? discoveryList.length : total,
+        page,
+        limit,
+        totalPages: Math.ceil(
+          (parsedMinFollowers && parsedMinFollowers > 0 ? discoveryList.length : total) / limit
+        )
       }
     });
   } catch (error) {
@@ -450,7 +602,10 @@ const discoverCreators = async (req, res, next) => {
 };
 
 module.exports = {
+  getBrandProfile,
+  updateBrandProfile,
   createCampaign,
+  updateCampaign,
   getCampaigns,
   getApplicants,
   updateApplicationStatus,

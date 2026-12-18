@@ -1,6 +1,12 @@
 const prisma = require("../db/prisma");
 const MetricsService = require("../services/metrics.service");
 const MatchingService = require("../services/matching.service");
+const {
+  clampPagination,
+  sanitizeString,
+  parseStringArray,
+  isValidHttpUrl
+} = require("../utils/validate");
 
 /**
  * Get Creator Profile
@@ -83,30 +89,42 @@ const getPublicProfile = async (req, res, next) => {
 const updateProfile = async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const { niches, platform, url, followers, avgViews, bio } = req.body;
+    const { niches, platform, url, followers, avgViews, bio } = req.body || {};
 
-    const normalizedNiches = Array.isArray(niches)
-      ? niches.map((n) => n.toLowerCase().trim())
-      : [];
+    if (url !== undefined && url !== "" && !isValidHttpUrl(url)) {
+      return res.status(400).json({
+        success: false,
+        message: "Portfolio URL must be a valid http(s) URL"
+      });
+    }
+
+    const normalizedNiches = parseStringArray(niches, {
+      maxItems: 15,
+      maxItemLength: 40,
+      caseTransform: "lower"
+    });
+    const cleanPlatform = sanitizeString(platform, 30).toLowerCase() || "youtube";
+    const cleanBio = bio !== undefined ? sanitizeString(bio, 1000) : undefined;
+    const cleanUrl = url !== undefined ? sanitizeString(url, 500) : undefined;
 
     const profile = await prisma.creatorProfile.upsert({
       where: { userId },
       update: {
-        niches: normalizedNiches,
-        platform: platform || "youtube",
-        portfolioUrl: url || undefined,
-        followers: followers ? String(followers) : undefined,
-        avgViews: avgViews ? String(avgViews) : undefined,
-        bio: bio || undefined
+        ...(Array.isArray(niches) && { niches: normalizedNiches }),
+        ...(platform !== undefined && { platform: cleanPlatform }),
+        ...(cleanUrl !== undefined && { portfolioUrl: cleanUrl }),
+        ...(followers !== undefined && { followers: String(followers).slice(0, 30) }),
+        ...(avgViews !== undefined && { avgViews: String(avgViews).slice(0, 30) }),
+        ...(cleanBio !== undefined && { bio: cleanBio })
       },
       create: {
         userId,
         niches: normalizedNiches,
-        platform: platform || "youtube",
-        portfolioUrl: url || "",
-        followers: followers ? String(followers) : "",
-        avgViews: avgViews ? String(avgViews) : "",
-        bio: bio || ""
+        platform: cleanPlatform,
+        portfolioUrl: cleanUrl || "",
+        followers: followers !== undefined ? String(followers).slice(0, 30) : "",
+        avgViews: avgViews !== undefined ? String(avgViews).slice(0, 30) : "",
+        bio: cleanBio || ""
       },
       include: { user: { select: { id: true, name: true, email: true } } }
     });
@@ -250,6 +268,13 @@ const applyToCampaign = async (req, res, next) => {
       });
     }
 
+    if (campaign.status !== "OPEN") {
+      return res.status(400).json({
+        success: false,
+        message: `This campaign is currently ${campaign.status} and not accepting applications`
+      });
+    }
+
     const existingApp = await prisma.campaignApplication.findUnique({
       where: {
         campaignId_creatorProfileId: {
@@ -346,7 +371,8 @@ const getUnifiedAnalytics = async (req, res, next) => {
 const getContentLibrary = async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const { platform, page = 1, limit = 20 } = req.query;
+    const { platform } = req.query;
+    const { page, limit, skip } = clampPagination(req.query, { defaultLimit: 20, maxLimit: 100 });
 
     const profile = await prisma.creatorProfile.findUnique({
       where: { userId }
@@ -356,18 +382,20 @@ const getContentLibrary = async (req, res, next) => {
       return res.status(404).json({ success: false, message: "Creator profile not found" });
     }
 
-    let whereClause = { creatorProfileId: profile.id };
+    const whereClause = { creatorProfileId: profile.id };
     if (platform && platform !== "ALL") {
-      whereClause.platform = platform.toUpperCase();
+      const upper = String(platform).toUpperCase().trim();
+      if (["YOUTUBE", "INSTAGRAM", "TWITCH"].includes(upper)) {
+        whereClause.platform = upper;
+      }
     }
 
-    const skip = (Number(page) - 1) * Number(limit);
     const [contents, total] = await Promise.all([
       prisma.creatorContent.findMany({
         where: whereClause,
         orderBy: { publishedAt: "desc" },
         skip,
-        take: Number(limit)
+        take: limit
       }),
       prisma.creatorContent.count({ where: whereClause })
     ]);
@@ -377,9 +405,9 @@ const getContentLibrary = async (req, res, next) => {
       contents,
       pagination: {
         total,
-        page: Number(page),
-        limit: Number(limit),
-        totalPages: Math.ceil(total / Number(limit))
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit)
       }
     });
   } catch (error) {

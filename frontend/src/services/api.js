@@ -34,6 +34,16 @@ async function request(endpoint, options = {}) {
     }
 
     if (!res.ok) {
+      // Auto-clear expired session on protected requests (avoid redirect loop on login/register)
+      if (
+        res.status === 401 &&
+        token &&
+        !endpoint.startsWith("/api/auth/login") &&
+        !endpoint.startsWith("/api/auth/register")
+      ) {
+        localStorage.removeItem("lazarus_token");
+        localStorage.removeItem("user");
+      }
       const errorMsg = data?.message || data?.error || `Request failed with status ${res.status}`;
       const err = new Error(errorMsg);
       err.status = res.status;
@@ -77,6 +87,9 @@ export const api = {
       return data;
     },
     me: () => request("/api/auth/me"),
+    updateMe: (data) => request("/api/auth/me", { method: "PATCH", body: data }),
+    changePassword: (data) =>
+      request("/api/auth/change-password", { method: "POST", body: data }),
     logout: () => {
       localStorage.removeItem("lazarus_token");
       localStorage.removeItem("user");
@@ -116,8 +129,13 @@ export const api = {
 
   // Brand Studio
   brand: {
+    getProfile: () => request("/api/brand/profile"),
+    updateProfile: (data) =>
+      request("/api/brand/profile", { method: "PATCH", body: data }),
     createCampaign: (data) =>
       request("/api/brand/campaign", { method: "POST", body: data }),
+    updateCampaign: (campaignId, data) =>
+      request(`/api/brand/campaign/${campaignId}`, { method: "PATCH", body: data }),
     getCampaigns: (params = "") => request(`/api/brand/campaigns${params}`),
     getApplicants: (campaignId) =>
       request(`/api/brand/campaign/${campaignId}/applicants`),
@@ -166,6 +184,14 @@ export const api = {
   admin: {
     getHealth: () => request("/api/admin/health"),
     getUsers: (params = "") => request(`/api/admin/users${params}`),
+    getCampaigns: (params = "") => request(`/api/admin/campaigns${params}`),
+    moderateCampaign: (campaignId, status, reason = "") =>
+      request(`/api/admin/campaigns/${campaignId}/status`, {
+        method: "PATCH",
+        body: { status, reason }
+      }),
+    retryFailedSync: (accountId) =>
+      request(`/api/admin/integrations/${accountId}/retry-sync`, { method: "POST" }),
     toggleVerification: (brandId, isVerified) =>
       request(`/api/admin/brands/${brandId}/verification`, {
         method: "PATCH",

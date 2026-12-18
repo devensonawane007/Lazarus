@@ -299,6 +299,8 @@ model Campaign {
   applications   CampaignApplication[]
   collaborations Collaboration[]
 
+  @@index([status, createdAt])
+  @@index([brandProfileId])
   @@map("campaigns")
 }
 
@@ -363,6 +365,8 @@ model SocialAccount {
   credential        SocialCredential?
 
   @@unique([creatorProfileId, platform, platformAccountId])
+  @@index([platform, platformAccountId])
+  @@index([status])
   @@map("social_accounts")
 }
 
@@ -398,6 +402,8 @@ model CreatorContent {
   createdAt         DateTime       @default(now())
 
   @@unique([creatorProfileId, platform, externalContentId])
+  @@index([creatorProfileId, publishedAt])
+  @@index([creatorProfileId, platform])
   @@map("creator_contents")
 }
 
@@ -413,6 +419,7 @@ model CreatorMetricSnapshot {
   snapshotDate     DateTime       @default(now())
   createdAt        DateTime       @default(now())
 
+  @@index([creatorProfileId, platform, snapshotDate])
   @@map("creator_metric_snapshots")
 }
 
@@ -462,6 +469,8 @@ model Collaboration {
   deliverables     CollaborationDeliverable[]
 
   @@unique([campaignId, creatorProfileId])
+  @@index([creatorProfileId, status])
+  @@index([brandProfileId, status])
   @@map("collaborations")
 }
 
@@ -510,6 +519,7 @@ model Notification {
   linkUrl   String?
   createdAt DateTime         @default(now())
 
+  @@index([userId, isRead, createdAt])
   @@map("notifications")
 }
 
@@ -524,5 +534,7 @@ model AuditLog {
   ipAddress    String?
   createdAt    DateTime @default(now())
 
+  @@index([createdAt])
+  @@index([resourceType, resourceId])
   @@map("audit_logs")
 }

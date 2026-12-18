@@ -1,7 +1,14 @@
 const jwt = require("jsonwebtoken");
 const prisma = require("../db/prisma");
 
-const JWT_SECRET = process.env.JWT_SECRET || "lazarus_v2_super_secure_jwt_secret_key_change_in_production";
+const FALLBACK_DEV_SECRET = "lazarus_v2_super_secure_jwt_secret_key_change_in_production";
+const JWT_SECRET = process.env.JWT_SECRET || FALLBACK_DEV_SECRET;
+
+if (process.env.NODE_ENV === "production") {
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET === FALLBACK_DEV_SECRET || process.env.JWT_SECRET.length < 32) {
+    throw new Error("FATAL: Production requires a cryptographically strong JWT_SECRET (>= 32 chars).");
+  }
+}
 
 /**
  * Verify JWT token and attach user to req.user
