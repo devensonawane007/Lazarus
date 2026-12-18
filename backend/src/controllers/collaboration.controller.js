@@ -1,5 +1,6 @@
 const prisma = require("../db/prisma");
 const CollaborationService = require("../services/collaboration.service");
+const { isValidHttpUrl, sanitizeString } = require("../utils/validate");
 
 /**
  * List collaborations for current authenticated user
@@ -12,11 +13,11 @@ const getCollaborations = async (req, res, next) => {
     let whereClause = {};
     if (userRole === "CREATOR") {
       const creator = await prisma.creatorProfile.findUnique({ where: { userId } });
-      if (!creator) return res.json([]);
+      if (!creator) return res.json({ success: true, collaborations: [] });
       whereClause.creatorProfileId = creator.id;
     } else if (userRole === "BRAND") {
       const brand = await prisma.brandProfile.findUnique({ where: { userId } });
-      if (!brand) return res.json([]);
+      if (!brand) return res.json({ success: true, collaborations: [] });
       whereClause.brandProfileId = brand.id;
     }
 
@@ -147,7 +148,8 @@ const addDeliverable = async (req, res, next) => {
     const { title, description, platform, dueDate } = req.body;
     const userId = req.user.id;
 
-    if (!title) {
+    const cleanTitle = sanitizeString(title, 180);
+    if (!cleanTitle) {
       return res.status(400).json({ success: false, message: "Deliverable title is required" });
     }
 
@@ -167,12 +169,17 @@ const addDeliverable = async (req, res, next) => {
       });
     }
 
+    const upperPlatform = platform ? String(platform).toUpperCase().trim() : null;
+    const validPlatform = upperPlatform && ["YOUTUBE", "INSTAGRAM", "TWITCH"].includes(upperPlatform)
+      ? upperPlatform
+      : null;
+
     const deliverable = await prisma.collaborationDeliverable.create({
       data: {
         collaborationId,
-        title,
-        description: description || "",
-        platform: platform ? platform.toUpperCase() : null,
+        title: cleanTitle,
+        description: sanitizeString(description, 2000),
+        platform: validPlatform,
         dueDate: dueDate ? new Date(dueDate) : null
       }
     });
@@ -196,16 +203,16 @@ const submitDeliverable = async (req, res, next) => {
     const { submissionUrl, notes } = req.body;
     const userId = req.user.id;
 
-    if (!submissionUrl) {
+    if (!submissionUrl || !isValidHttpUrl(submissionUrl)) {
       return res.status(400).json({
         success: false,
-        message: "Submission URL (video link, cloud asset URL, post link) is required"
+        message: "A valid http(s) submission URL (video link, cloud asset URL, post link) is required"
       });
     }
 
     const deliverable = await CollaborationService.submitDeliverable(
       deliverableId,
-      { submissionUrl, notes },
+      { submissionUrl: submissionUrl.trim(), notes: sanitizeString(notes, 2000) },
       userId
     );
 
