@@ -60,7 +60,7 @@ export default function ProjectPage() {
     setActionLoading(true);
 
     try {
-      const res = await api.investments.contribute(project.id, amount);
+      await api.investments.contribute(project.id, amount);
       alert(`Investment of ₹${amount} successfully pledged to Escrow!`);
       setAmount("");
       loadProjectDetails(project.id);

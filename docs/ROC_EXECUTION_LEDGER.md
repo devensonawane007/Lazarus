@@ -15,7 +15,8 @@
 | `5ba499e` | Route-level code splitting (`React.lazy`), multi-stage non-root `backend/Dockerfile`, `http(s)` deliverable URL validation | Initial JS bundle dropped 953 kB → 727 kB (276 kB → 228 kB gzipped); `vite build` & production readiness tests passed |
 | `845bda0` | Market research (`ROC_MARKET_RESEARCH.md`), non-breaking `npm audit fix` (backend critical `proxy-addr` + high deps; frontend 0 vulns), ESLint fixes in `AppShell`/`LandingPage`, ROC docs | `vite build` & 4/4 unit/security suites passed; frontend 0 vulnerabilities |
 | `ab4181d` | Hardened `ai.controller` (200-char cap against prompt/quota abuse, no raw error leak), `escrow.controller` (`http(s)` URL validation), `project.controller` (sanitization, bounds, pagination clamping), `investment.controller` (finite/bounded amounts), added GitHub Actions CI workflow (`.github/workflows/ci.yml`) | 4/4 unit/security suites & controller smoke test passed |
-| *Current* | Added `backend/src/integrations/http.js` (`fetchWithRetry` with AbortController timeout + exponential backoff), upgraded `instagram.provider.js` (URLSearchParams encoding, configurable Graph v21.0, timeouts/retries) and `twitch.provider.js` (encoding, timeouts/retries, bounded limits) | Verified live 503→200 retry + provider module smoke test |
+| `0678f1a` | Added `backend/src/integrations/http.js` (`fetchWithRetry` with AbortController timeout + exponential backoff), upgraded `instagram.provider.js` (URLSearchParams encoding, configurable Graph v21.0, timeouts/retries) and `twitch.provider.js` (encoding, timeouts/retries, bounded limits) | Verified live 503→200 retry + provider module smoke test |
+| *Current* | Cleaned ESLint errors & unmount-safe polling in `AppShell.jsx`, removed dead hooks/refs in `InteractiveScrollStory.jsx` and unused `res` in `ProjectPage.jsx` | `vite build` passed cleanly |
 
 ---
 

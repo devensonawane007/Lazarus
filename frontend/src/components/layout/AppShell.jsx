@@ -45,9 +45,21 @@ export default function AppShell({ children, activeTab, onTabChange, pageTitle, 
   };
 
   useEffect(() => {
-    loadUnreadCount();
-    const interval = setInterval(loadUnreadCount, 45000); // 45s poll
-    return () => clearInterval(interval);
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const data = await api.notifications.list("?unreadOnly=true");
+        if (!cancelled) setUnreadCount(data?.unreadCount || 0);
+      } catch {
+        // safe fallback
+      }
+    };
+    poll();
+    const interval = setInterval(poll, 45000); // 45s poll
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, []);
 
   const handleLogout = () => {

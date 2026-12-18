@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useLayoutEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -61,7 +61,6 @@ export default function InteractiveScrollStory() {
 
   const [activeChapter, setActiveChapter] = useState(1);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [activeWorkflowStage, setActiveWorkflowStage] = useState(6); // Default on Stage 6 (Revision)
 
   // Master container & narrative section refs
   const storyContainerRef = useRef(null);
@@ -98,7 +97,6 @@ export default function InteractiveScrollStory() {
   const studioKitRef = useRef(null);
 
   const matchLayerRef = useRef(null);
-  const matchCreatorRef = useRef(null);
   const matchBriefRef = useRef(null);
   const matchGaugeCircleRef = useRef(null);
   const matchBar1Ref = useRef(null);
