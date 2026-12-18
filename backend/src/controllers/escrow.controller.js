@@ -1,5 +1,6 @@
 const prisma = require("../db/prisma");
 const EscrowService = require("../services/escrow.service");
+const { isValidHttpUrl, sanitizeString } = require("../utils/validate");
 
 /**
  * Creator submits deliverable for milestone
@@ -7,12 +8,12 @@ const EscrowService = require("../services/escrow.service");
 const submitMilestoneDeliverable = async (req, res, next) => {
   try {
     const { id: milestoneId } = req.params;
-    const { assetUrl, notes } = req.body;
+    const { assetUrl, notes } = req.body || {};
 
-    if (!assetUrl) {
+    if (!assetUrl || !isValidHttpUrl(assetUrl)) {
       return res.status(400).json({
         success: false,
-        message: "Deliverable assetUrl (link or demo file) is required"
+        message: "A valid http(s) deliverable assetUrl (link or demo file) is required"
       });
     }
 
@@ -30,8 +31,8 @@ const submitMilestoneDeliverable = async (req, res, next) => {
     const result = await EscrowService.submitDeliverable({
       milestoneId,
       creatorProfileId: creatorProfile.id,
-      assetUrl,
-      notes
+      assetUrl: assetUrl.trim(),
+      notes: sanitizeString(notes, 2000)
     });
 
     res.status(201).json({

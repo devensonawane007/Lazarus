@@ -1,20 +1,20 @@
 const { GoogleGenerativeAI } = require("@google/generative-ai");
+const { sanitizeString } = require("../utils/validate");
 
 /**
  * Generate creator content ideas and monetization strategy using Gemini
  */
 const generateIdeas = async (req, res, next) => {
   try {
-    const { query } = req.body;
+    const niche = sanitizeString(req.body?.query, 200);
 
-    if (!query || typeof query !== "string" || !query.trim()) {
+    if (!niche || niche.length < 2) {
       return res.status(400).json({
         success: false,
-        message: "Niche query is required"
+        message: "Niche query is required (2-200 characters)"
       });
     }
 
-    const niche = query.trim();
     const apiKey = process.env.GEMINI_API_KEY;
 
     // Fallback if no real API key is configured
@@ -86,8 +86,7 @@ Next Action:
     console.error("Gemini AI generation error:", error.message);
     res.status(500).json({
       success: false,
-      message: "AI generation service temporarily unavailable",
-      error: error.message
+      message: "AI generation service temporarily unavailable"
     });
   }
 };

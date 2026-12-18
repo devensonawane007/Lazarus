@@ -1,5 +1,6 @@
 const prisma = require("../db/prisma");
 const EscrowService = require("../services/escrow.service");
+const { parsePositiveNumber } = require("../utils/validate");
 
 /**
  * Investor contributes funds to a project (held in escrow)
@@ -7,20 +8,13 @@ const EscrowService = require("../services/escrow.service");
 const contribute = async (req, res, next) => {
   try {
     const investorId = req.user.id;
-    const { project_id, amount } = req.body;
+    const { project_id, amount } = req.body || {};
 
-    if (!project_id || !amount) {
+    const numAmount = parsePositiveNumber(amount, { min: 1, max: 1e9 });
+    if (!project_id || numAmount === null) {
       return res.status(400).json({
         success: false,
-        message: "project_id and amount are required"
-      });
-    }
-
-    const numAmount = Number(amount);
-    if (isNaN(numAmount) || numAmount <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Amount must be greater than zero"
+        message: "project_id and a valid positive amount are required"
       });
     }
 
@@ -93,20 +87,13 @@ const getInvestorDashboard = async (req, res, next) => {
  */
 const simulateRevenue = async (req, res, next) => {
   try {
-    const { project_id, revenue_amount } = req.body;
+    const { project_id, revenue_amount } = req.body || {};
 
-    if (!project_id || !revenue_amount) {
+    const revenue = parsePositiveNumber(revenue_amount, { min: 1, max: 1e9 });
+    if (!project_id || revenue === null) {
       return res.status(400).json({
         success: false,
-        message: "project_id and revenue_amount are required"
-      });
-    }
-
-    const revenue = Number(revenue_amount);
-    if (isNaN(revenue) || revenue <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Revenue amount must be a positive number"
+        message: "project_id and a valid positive revenue_amount are required"
       });
     }
 

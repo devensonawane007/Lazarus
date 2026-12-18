@@ -13,7 +13,8 @@
 | `466fbeb` | Backend-first security hardening, YouTube OAuth provider, AES-256-GCM AAD bundles, OAuth HMAC state manager, CreatorStudio OAuth callback states, 8 V3 docs | 6/6 backend test suites passed |
 | `3e3eb3d` | Blocked `ADMIN` self-registration (403), email-only login, prod JWT fail-fast, bcrypt cost 12, security headers, sliding-window rate limiters, `/api/health` + `/api/ready`, BigInt JSON replacer, pagination clamping, Brand profile & campaign lifecycle APIs, Admin campaign moderation & sync retry, 12 additive Prisma indexes synced to Neon, React `ErrorBoundary`, SEO/OG tags | 7/7 backend test suites passed against live Neon; `npx prisma db push` synced; `vite build` passed |
 | `5ba499e` | Route-level code splitting (`React.lazy`), multi-stage non-root `backend/Dockerfile`, `http(s)` deliverable URL validation | Initial JS bundle dropped 953 kB → 727 kB (276 kB → 228 kB gzipped); `vite build` & production readiness tests passed |
-| *In Progress* | Market research (`ROC_MARKET_RESEARCH.md`), non-breaking `npm audit fix` (backend critical `proxy-addr` + high deps; frontend high `react-router`), ESLint cleanup | Running `npm audit fix` (`task-2818`) |
+| `845bda0` | Market research (`ROC_MARKET_RESEARCH.md`), non-breaking `npm audit fix` (backend critical `proxy-addr` + high deps; frontend 0 vulns), ESLint fixes in `AppShell`/`LandingPage`, ROC docs | `vite build` & 4/4 unit/security suites passed; frontend 0 vulnerabilities |
+| *Current* | Hardened `ai.controller` (200-char cap against prompt/quota abuse, no raw error leak), `escrow.controller` (`http(s)` URL validation), `project.controller` (sanitization, bounds, pagination clamping), `investment.controller` (finite/bounded amounts), added GitHub Actions CI workflow (`.github/workflows/ci.yml`) | 4/4 unit/security suites & controller smoke test passed |
 
 ---
 

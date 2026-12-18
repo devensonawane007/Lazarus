@@ -1,4 +1,10 @@
 const prisma = require("../db/prisma");
+const {
+  clampPagination,
+  sanitizeString,
+  parsePositiveNumber,
+  parseStringArray
+} = require("../utils/validate");
 
 /**
  * Create a new video project (Creator)
@@ -12,20 +18,15 @@ const createProject = async (req, res, next) => {
       video_type,
       funding_target,
       allowed_expenses
-    } = req.body;
+    } = req.body || {};
 
-    if (!title || !funding_target) {
+    const cleanTitle = sanitizeString(title, 180);
+    const fundingTargetNum = parsePositiveNumber(funding_target, { min: 1, max: 1e9 });
+
+    if (!cleanTitle || fundingTargetNum === null) {
       return res.status(400).json({
         success: false,
-        message: "Title and funding target are required"
-      });
-    }
-
-    const fundingTargetNum = Number(funding_target);
-    if (isNaN(fundingTargetNum) || fundingTargetNum <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Funding target must be a positive number"
+        message: "A valid title and positive funding target are required"
       });
     }
 
@@ -36,14 +37,20 @@ const createProject = async (req, res, next) => {
       create: { userId }
     });
 
+    const cleanExpenses = parseStringArray(allowed_expenses, {
+      maxItems: 20,
+      maxItemLength: 60,
+      caseTransform: "none"
+    });
+
     // Create project, expense items, and initial milestone in transaction
     const project = await prisma.$transaction(async (tx) => {
       const newProj = await tx.project.create({
         data: {
           creatorProfileId: creatorProfile.id,
-          title,
-          description: description || "",
-          videoType: video_type || "general",
+          title: cleanTitle,
+          description: sanitizeString(description, 4000),
+          videoType: sanitizeString(video_type, 60) || "general",
           fundingTarget: fundingTargetNum,
           amountRaised: 0,
           status: "FUNDING"
@@ -51,9 +58,9 @@ const createProject = async (req, res, next) => {
       });
 
       // Insert expense categories if provided
-      if (Array.isArray(allowed_expenses) && allowed_expenses.length > 0) {
+      if (cleanExpenses.length > 0) {
         await tx.expenseItem.createMany({
-          data: allowed_expenses.map((category) => ({
+          data: cleanExpenses.map((category) => ({
             projectId: newProj.id,
             category
           }))
@@ -123,6 +130,8 @@ const getProjects = async (req, res, next) => {
       }
     }
 
+    const { limit, skip } = clampPagination(req.query, { defaultLimit: 50, maxLimit: 100 });
+
     const projects = await prisma.project.findMany({
       where: whereClause,
       include: {
@@ -133,6 +142,8 @@ const getProjects = async (req, res, next) => {
         milestones: true,
         investments: true
       },
+      skip,
+      take: limit,
       orderBy: { createdAt: "desc" }
     });
 
