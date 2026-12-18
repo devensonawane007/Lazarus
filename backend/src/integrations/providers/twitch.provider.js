@@ -1,4 +1,5 @@
 const BaseProvider = require("../base.provider");
+const { fetchWithRetry } = require("../http");
 
 class TwitchProvider extends BaseProvider {
   constructor() {
@@ -44,7 +45,7 @@ class TwitchProvider extends BaseProvider {
       throw new Error("Twitch credentials missing");
     }
 
-    const res = await fetch("https://id.twitch.tv/oauth2/token", {
+    const res = await fetchWithRetry("https://id.twitch.tv/oauth2/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -74,7 +75,7 @@ class TwitchProvider extends BaseProvider {
       throw new Error("Twitch credentials missing");
     }
 
-    const res = await fetch("https://id.twitch.tv/oauth2/token", {
+    const res = await fetchWithRetry("https://id.twitch.tv/oauth2/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -98,7 +99,7 @@ class TwitchProvider extends BaseProvider {
   }
 
   async getProfile(accessToken) {
-    const userRes = await fetch("https://api.twitch.tv/helix/users", {
+    const userRes = await fetchWithRetry("https://api.twitch.tv/helix/users", {
       headers: {
         "Client-Id": this.clientId,
         Authorization: `Bearer ${accessToken}`
@@ -115,8 +116,8 @@ class TwitchProvider extends BaseProvider {
     // Follower count lookup
     let followerCount = 0;
     try {
-      const followRes = await fetch(
-        `https://api.twitch.tv/helix/channels/followers?broadcaster_id=${user.id}`,
+      const followRes = await fetchWithRetry(
+        `https://api.twitch.tv/helix/channels/followers?broadcaster_id=${encodeURIComponent(user.id)}`,
         {
           headers: {
             "Client-Id": this.clientId,
@@ -146,9 +147,9 @@ class TwitchProvider extends BaseProvider {
   }
 
   async getContent(accessToken, externalAccountId, options = {}) {
-    const limit = options.limit || 20;
-    const videoRes = await fetch(
-      `https://api.twitch.tv/helix/videos?user_id=${externalAccountId}&first=${limit}`,
+    const limit = Math.min(Math.max(Number(options.limit) || 20, 1), 100);
+    const videoRes = await fetchWithRetry(
+      `https://api.twitch.tv/helix/videos?user_id=${encodeURIComponent(externalAccountId)}&first=${limit}`,
       {
         headers: {
           "Client-Id": this.clientId,
@@ -203,14 +204,18 @@ class TwitchProvider extends BaseProvider {
 
   async revokeAccess(token) {
     try {
-      await fetch("https://id.twitch.tv/oauth2/revoke", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: this.clientId,
-          token
-        })
-      });
+      await fetchWithRetry(
+        "https://id.twitch.tv/oauth2/revoke",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            client_id: this.clientId,
+            token
+          })
+        },
+        { timeoutMs: 8000, maxRetries: 1 }
+      );
       return true;
     } catch {
       return false;

@@ -1,4 +1,7 @@
 const BaseProvider = require("../base.provider");
+const { fetchWithRetry } = require("../http");
+
+const META_GRAPH_VERSION = process.env.META_GRAPH_VERSION || "v21.0";
 
 class InstagramProvider extends BaseProvider {
   constructor() {
@@ -34,7 +37,7 @@ class InstagramProvider extends BaseProvider {
 
     return {
       configured: true,
-      url: `https://www.facebook.com/v19.0/dialog/oauth?${params.toString()}`,
+      url: `https://www.facebook.com/${META_GRAPH_VERSION}/dialog/oauth?${params.toString()}`,
       state
     };
   }
@@ -45,10 +48,14 @@ class InstagramProvider extends BaseProvider {
     }
 
     // Step 1: Exchange short-lived token
-    const tokenRes = await fetch(
-      `https://graph.facebook.com/v19.0/oauth/access_token?client_id=${this.clientId}&redirect_uri=${encodeURIComponent(
-        this.redirectUri
-      )}&client_secret=${this.clientSecret}&code=${code}`
+    const tokenParams = new URLSearchParams({
+      client_id: this.clientId,
+      redirect_uri: this.redirectUri,
+      client_secret: this.clientSecret,
+      code: String(code)
+    });
+    const tokenRes = await fetchWithRetry(
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?${tokenParams.toString()}`
     );
 
     const tokenData = await tokenRes.json();
@@ -59,8 +66,14 @@ class InstagramProvider extends BaseProvider {
     const shortToken = tokenData.access_token;
 
     // Step 2: Exchange for long-lived token (valid for 60 days)
-    const longTokenRes = await fetch(
-      `https://graph.facebook.com/v19.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${this.clientId}&client_secret=${this.clientSecret}&fb_exchange_token=${shortToken}`
+    const longParams = new URLSearchParams({
+      grant_type: "fb_exchange_token",
+      client_id: this.clientId,
+      client_secret: this.clientSecret,
+      fb_exchange_token: shortToken
+    });
+    const longTokenRes = await fetchWithRetry(
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?${longParams.toString()}`
     );
     const longData = await longTokenRes.json();
 
@@ -80,8 +93,14 @@ class InstagramProvider extends BaseProvider {
       throw new Error("Instagram/Meta app credentials missing");
     }
 
-    const res = await fetch(
-      `https://graph.facebook.com/v19.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${this.clientId}&client_secret=${this.clientSecret}&fb_exchange_token=${currentToken}`
+    const params = new URLSearchParams({
+      grant_type: "fb_exchange_token",
+      client_id: this.clientId,
+      client_secret: this.clientSecret,
+      fb_exchange_token: String(currentToken)
+    });
+    const res = await fetchWithRetry(
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?${params.toString()}`
     );
     const data = await res.json();
     if (!res.ok) {
@@ -96,8 +115,12 @@ class InstagramProvider extends BaseProvider {
 
   async getProfile(accessToken) {
     // 1. Get connected accounts / Facebook pages
-    const pagesRes = await fetch(
-      `https://graph.facebook.com/v19.0/me/accounts?fields=name,instagram_business_account&access_token=${accessToken}`
+    const pagesParams = new URLSearchParams({
+      fields: "name,instagram_business_account",
+      access_token: String(accessToken)
+    });
+    const pagesRes = await fetchWithRetry(
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/me/accounts?${pagesParams.toString()}`
     );
     const pagesData = await pagesRes.json();
 
@@ -118,8 +141,12 @@ class InstagramProvider extends BaseProvider {
     }
 
     // 2. Fetch IG Account details
-    const igRes = await fetch(
-      `https://graph.facebook.com/v19.0/${igAccountId}?fields=id,username,name,profile_picture_url,biography,followers_count,follows_count,media_count&access_token=${accessToken}`
+    const igParams = new URLSearchParams({
+      fields: "id,username,name,profile_picture_url,biography,followers_count,follows_count,media_count",
+      access_token: String(accessToken)
+    });
+    const igRes = await fetchWithRetry(
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(igAccountId)}?${igParams.toString()}`
     );
     const igData = await igRes.json();
 
@@ -141,9 +168,14 @@ class InstagramProvider extends BaseProvider {
   }
 
   async getContent(accessToken, externalAccountId, options = {}) {
-    const limit = options.limit || 20;
-    const mediaRes = await fetch(
-      `https://graph.facebook.com/v19.0/${externalAccountId}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=${limit}&access_token=${accessToken}`
+    const limit = Math.min(Math.max(Number(options.limit) || 20, 1), 100);
+    const mediaParams = new URLSearchParams({
+      fields: "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count",
+      limit: String(limit),
+      access_token: String(accessToken)
+    });
+    const mediaRes = await fetchWithRetry(
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(externalAccountId)}/media?${mediaParams.toString()}`
     );
 
     const mediaData = await mediaRes.json();
@@ -199,9 +231,12 @@ class InstagramProvider extends BaseProvider {
 
   async revokeAccess(token) {
     try {
-      await fetch(`https://graph.facebook.com/v19.0/me/permissions?access_token=${token}`, {
-        method: "DELETE"
-      });
+      const params = new URLSearchParams({ access_token: String(token) });
+      await fetchWithRetry(
+        `https://graph.facebook.com/${META_GRAPH_VERSION}/me/permissions?${params.toString()}`,
+        { method: "DELETE" },
+        { timeoutMs: 8000, maxRetries: 1 }
+      );
       return true;
     } catch {
       return false;
