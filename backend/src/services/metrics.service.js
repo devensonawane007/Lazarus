@@ -101,13 +101,15 @@ class MetricsService {
   }
 
   /**
-   * Generate verified Creator Media Kit data
+   * Generate verified Creator Media Kit data.
+   * When includePrivate is false (public unauthenticated share links), omits personal
+   * email addresses and confidential brand deal compensation amounts.
    */
-  static async generateMediaKit(creatorProfileId) {
+  static async generateMediaKit(creatorProfileId, { includePrivate = false } = {}) {
     const creator = await prisma.creatorProfile.findUnique({
       where: { id: creatorProfileId },
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, ...(includePrivate && { email: true }) } },
         socialAccounts: { where: { status: "CONNECTED" } },
         collaborations: {
           where: { status: "COMPLETED" },
@@ -133,15 +135,17 @@ class MetricsService {
     const pastCollaborations = creator.collaborations.map((collab) => ({
       brandName: collab.campaign.brandProfile.companyName,
       campaignTitle: collab.campaign.title,
-      currency: collab.currency,
-      agreedAmount: collab.agreedAmount,
+      ...(includePrivate && {
+        currency: collab.currency,
+        agreedAmount: collab.agreedAmount
+      }),
       completedAt: collab.updatedAt
     }));
 
     return {
       creatorId: creator.id,
       name: creator.user.name,
-      email: creator.user.email,
+      ...(includePrivate && creator.user.email ? { email: creator.user.email } : {}),
       bio: creator.bio || "Digital Content Creator & Storyteller",
       niches: creator.niches,
       verifiedPlatforms: creator.socialAccounts.map((acc) => ({
@@ -151,7 +155,8 @@ class MetricsService {
         avatarUrl: acc.avatarUrl,
         profileUrl: acc.profileUrl,
         followerCount: metrics.platformBreakdown[acc.platform]?.followerCount || 0,
-        engagementRate: metrics.platformBreakdown[acc.platform]?.engagementRate || 0.0
+        engagementRate: metrics.platformBreakdown[acc.platform]?.engagementRate || 0.0,
+        lastSyncedAt: acc.lastSyncedAt
       })),
       totalAudience: metrics.totalAudience,
       totalLifetimeViews: metrics.totalLifetimeViews,
@@ -169,6 +174,7 @@ class MetricsService {
       })),
       pastCollaborations,
       isMouSigned: creator.isMouSigned,
+      isPublicView: !includePrivate,
       generatedAt: new Date().toISOString()
     };
   }

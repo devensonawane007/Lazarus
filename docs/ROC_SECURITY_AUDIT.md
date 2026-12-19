@@ -36,6 +36,8 @@
 | XSS / JS-URL prevention | `isValidHttpUrl()` on deliverables & profile URLs | `production.readiness.test.js` |
 | Pagination DoS protection | `clampPagination()` (`maxLimit: 50–100`) | `production.readiness.test.js` |
 | GDPR export & delete account | `GET /api/admin/privacy/export`, `DELETE /api/admin/privacy/delete-account` | Verified routes |
+| Public media kit PII protection | `generateMediaKit(..., { includePrivate: false })` strips `email` & deal `agreedAmount`/`currency` on public `/api/creator/media-kit/:id` | Fixed & smoke-tested |
+| Mock integration prod guard | `POST /api/integrations/connect-mock` returns `403` when `NODE_ENV=production` unless `ALLOW_MOCK_INTEGRATIONS=true` | Fixed |
 | Secret hygiene | `backend/.env` untracked & ignored | `git ls-files` |
 
 ---

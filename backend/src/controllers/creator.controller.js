@@ -429,7 +429,7 @@ const getMediaKit = async (req, res, next) => {
       return res.status(404).json({ success: false, message: "Creator profile not found" });
     }
 
-    const mediaKit = await MetricsService.generateMediaKit(profile.id);
+    const mediaKit = await MetricsService.generateMediaKit(profile.id, { includePrivate: true });
     res.json({
       success: true,
       mediaKit
@@ -440,7 +440,7 @@ const getMediaKit = async (req, res, next) => {
 };
 
 /**
- * Public Creator Media Kit View (Accessible without auth)
+ * Public Creator Media Kit View (Accessible without auth — strips PII & private deal values)
  */
 const getPublicMediaKit = async (req, res, next) => {
   try {
@@ -455,7 +455,7 @@ const getPublicMediaKit = async (req, res, next) => {
       return res.status(404).json({ success: false, message: "Creator not found" });
     }
 
-    const mediaKit = await MetricsService.generateMediaKit(profile.id);
+    const mediaKit = await MetricsService.generateMediaKit(profile.id, { includePrivate: false });
     res.json({
       success: true,
       mediaKit

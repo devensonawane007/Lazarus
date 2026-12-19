@@ -88,7 +88,7 @@ export default function PublicMediaKit() {
             <div style={headerCardStyle}>
               <div style={{ display: "flex", gap: "24px", alignItems: "center", flexWrap: "wrap" }}>
                 <div style={avatarStyle}>
-                  {mediaKit.name[0].toUpperCase()}
+                  {(mediaKit.name || "C")[0].toUpperCase()}
                 </div>
 
                 <div>
@@ -127,6 +127,11 @@ export default function PublicMediaKit() {
                       <div>
                         <div style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-primary)" }}>{p.displayName}</div>
                         <div style={{ fontSize: "11px", color: "var(--brand-primary)", fontWeight: "600" }}>{p.followerCount.toLocaleString()} {p.platform === "YOUTUBE" ? "subs" : "followers"}</div>
+                        {p.lastSyncedAt && (
+                          <div style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "2px" }}>
+                            Synced {new Date(p.lastSyncedAt).toLocaleDateString()}
+                          </div>
+                        )}
                       </div>
                     </a>
                   ))}

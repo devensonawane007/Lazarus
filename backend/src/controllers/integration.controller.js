@@ -350,8 +350,21 @@ const disconnectAccount = async (req, res, next) => {
  */
 const connectMockAccount = async (req, res, next) => {
   try {
-    const { platform } = req.body;
+    if (process.env.NODE_ENV === "production" && process.env.ALLOW_MOCK_INTEGRATIONS !== "true") {
+      return res.status(403).json({
+        success: false,
+        message: "Mock social integrations are disabled in production environments"
+      });
+    }
+
+    const { platform } = req.body || {};
     const upperPlatform = (platform || "YOUTUBE").toUpperCase();
+    if (!["YOUTUBE", "INSTAGRAM", "TWITCH"].includes(upperPlatform)) {
+      return res.status(400).json({
+        success: false,
+        message: "Unsupported platform. Must be YOUTUBE, INSTAGRAM, or TWITCH"
+      });
+    }
 
     const creator = await prisma.creatorProfile.findUnique({
       where: { userId: req.user.id }

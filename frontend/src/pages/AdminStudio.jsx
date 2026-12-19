@@ -62,6 +62,19 @@ export default function AdminStudio() {
     }
   };
 
+  const handleRetrySync = async (accountId) => {
+    setActionLoading(true);
+    try {
+      await api.admin.retryFailedSync(accountId);
+      alert("Synchronization retried successfully.");
+      await loadAdminData();
+    } catch (err) {
+      alert("Retry failed: " + (err.message || ""));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleExportMyData = async () => {
     try {
       const data = await api.admin.exportData();
@@ -71,6 +84,7 @@ export default function AdminStudio() {
       a.href = url;
       a.download = `lazarus_gdpr_export_${Date.now()}.json`;
       a.click();
+      URL.revokeObjectURL(url);
       alert("GDPR data package exported successfully.");
     } catch (err) {
       alert("Export failed: " + (err.message || ""));
@@ -185,7 +199,28 @@ export default function AdminStudio() {
                             Error: {acc.syncError}
                           </div>
                         </div>
-                        <span className="badge badge-red">Failed</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <span className="badge badge-red">Failed</span>
+                          <button
+                            onClick={() => handleRetrySync(acc.id)}
+                            disabled={actionLoading}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                              padding: "4px 10px",
+                              fontSize: "11px",
+                              fontWeight: "600",
+                              borderRadius: "6px",
+                              border: "1px solid var(--border-subtle)",
+                              backgroundColor: "var(--bg-surface)",
+                              color: "var(--text-primary)",
+                              cursor: "pointer"
+                            }}
+                          >
+                            <RefreshCw size={11} /> Retry
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
