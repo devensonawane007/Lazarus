@@ -87,22 +87,31 @@ class MatchingService {
     // Human-readable explainable rationale
     const reasons = [];
     if (commonNiches.length > 0) {
-      reasons.push(`aligned with your ${commonNiches.join(", ")} content focus`);
+      reasons.push(`it aligns with your ${commonNiches.join(", ")} content focus`);
     }
     if (targetPlatforms.length > 0 && platformScore >= 80) {
-      reasons.push(`matches your connected ${connectedPlatforms.join(", ")} presence`);
+      const matched = targetPlatforms.filter((p) =>
+        connectedPlatforms.includes(p.toUpperCase())
+      );
+      if (matched.length > 0) {
+        reasons.push(`it matches your connected ${matched.join(", ")} presence`);
+      }
     }
     if (totalAudience > 0 && audienceScore >= 80) {
-      reasons.push(`verified audience reach (${totalAudience.toLocaleString()} followers)`);
+      reasons.push(`your verified audience reach (${totalAudience.toLocaleString()} followers) meets campaign needs`);
     }
     if (engagementRate > 0) {
-      reasons.push(`${engagementRate}% engagement rate`);
+      reasons.push(`you maintain a ${engagementRate}% engagement rate`);
     }
 
-    const explanation =
-      reasons.length > 0
-        ? `Recommended because of your ${reasons.join(", and ")}.`
-        : "Standard opportunity match based on platform catalog.";
+    let explanation = "Standard opportunity match based on the open campaign catalog.";
+    if (reasons.length === 1) {
+      explanation = `Recommended because ${reasons[0]}.`;
+    } else if (reasons.length === 2) {
+      explanation = `Recommended because ${reasons[0]} and ${reasons[1]}.`;
+    } else if (reasons.length > 2) {
+      explanation = `Recommended because ${reasons.slice(0, -1).join(", ")}, and ${reasons[reasons.length - 1]}.`;
+    }
 
     return {
       overallScore,
