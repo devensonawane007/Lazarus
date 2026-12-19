@@ -1,4 +1,4 @@
-# 🚀 Lazarus V2 — Creator Economy & Brand Escrow Platform
+# 🚀 Lazarus V2 — Creator Economy & Brand Escrow Platform.
 
 [![Node.js](https://img.shields.io/badge/Node.js-22.x-green.svg)](https://nodejs.org/)
 [![Express](https://img.shields.io/badge/Express-5.x-lightgrey.svg)](https://expressjs.com/)
