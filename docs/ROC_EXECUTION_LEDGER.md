@@ -18,7 +18,8 @@
 | `0678f1a` | Added `backend/src/integrations/http.js` (`fetchWithRetry` with AbortController timeout + exponential backoff), upgraded `instagram.provider.js` (URLSearchParams encoding, configurable Graph v21.0, timeouts/retries) and `twitch.provider.js` (encoding, timeouts/retries, bounded limits) | Verified live 503→200 retry + provider module smoke test |
 | `fe378a0` | Cleaned ESLint errors & unmount-safe polling in `AppShell.jsx`, removed dead hooks/refs in `InteractiveScrollStory.jsx` and unused `res` in `ProjectPage.jsx` | `vite build` passed cleanly |
 | `1d97fd0` | Fixed High PII & confidential deal-pricing leak on public `/api/creator/media-kit/:id` (`email` and `agreedAmount` stripped when `includePrivate: false`); disabled `/api/integrations/connect-mock` in production (`403` unless `ALLOW_MOCK_INTEGRATIONS=true`) + platform enum validation; surfaced honest `lastSyncedAt` freshness timestamps in `PublicMediaKit.jsx`; wired `Retry` button for failed social syncs & `URL.revokeObjectURL` cleanup in `AdminStudio.jsx` | `production.readiness.test.js`, prod 403 guard test & `vite build` passed |
-| *Current* | Improved `MatchingService.evaluateMatch` rationale grammar & scoped platform reason strictly to matched target platforms | Verified unit assertions for high (100) and low (14) match cases |
+| `91d4a8f` | Improved `MatchingService.evaluateMatch` rationale grammar & scoped platform reason strictly to matched target platforms | Verified unit assertions for high (100) and low (14) match cases |
+| *Current* | Removed cross-creator PII name leak on OAuth conflict responses (`handleCallback` & `handleGetCallback`), added `SUPPORTED_PLATFORMS` validation (`400` instead of Prisma 500), normalized `FRONTEND_URL` trailing slash, and capped OAuth error redirect messages | Verified platform validation, PII removal & redirect normalization |
 
 ---
 

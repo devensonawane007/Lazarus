@@ -4,6 +4,9 @@ const TokenService = require("../integrations/token.service");
 const OAuthState = require("../integrations/oauth.state");
 const MockProvider = require("../integrations/providers/mock.provider");
 
+const { sanitizeString } = require("../utils/validate");
+const SUPPORTED_PLATFORMS = new Set(["YOUTUBE", "INSTAGRAM", "TWITCH"]);
+
 /**
  * Get connected integration statuses for the logged in creator
  */
@@ -71,7 +74,10 @@ const getIntegrationStatuses = async (req, res, next) => {
 const getAuthUrl = async (req, res, next) => {
   try {
     const { platform } = req.params;
-    const upperPlatform = platform.toUpperCase();
+    const upperPlatform = String(platform || "").toUpperCase();
+    if (!SUPPORTED_PLATFORMS.has(upperPlatform)) {
+      return res.status(400).json({ success: false, message: `Unsupported platform: ${platform}` });
+    }
 
     // Verify creator profile exists
     const creator = await prisma.creatorProfile.findUnique({
@@ -162,7 +168,7 @@ const handleCallback = async (req, res, next) => {
     if (existingOtherOwner) {
       return res.status(409).json({
         success: false,
-        message: `Account Conflict: This ${upperPlatform} channel (${profile.displayName || profile.username}) is already linked to another creator profile (${existingOtherOwner.creatorProfile.user.name}). An account cannot be linked to multiple creators.`
+        message: `Account Conflict: This ${upperPlatform} channel is already linked to another creator account. An account cannot be linked to multiple creators.`
       });
     }
 
@@ -501,12 +507,19 @@ const connectMockAccount = async (req, res, next) => {
 const handleGetCallback = async (req, res, next) => {
   const { platform } = req.params;
   const { code, state, error, error_description } = req.query;
-  const upperPlatform = (platform || "").toUpperCase();
-  const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173";
+  const upperPlatform = String(platform || "").toUpperCase();
+  const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
+
+  if (!SUPPORTED_PLATFORMS.has(upperPlatform)) {
+    return res.redirect(
+      `${frontendUrl}/creator?oauth=error&message=${encodeURIComponent("Unsupported social platform")}`
+    );
+  }
 
   if (error) {
+    const safeMsg = sanitizeString(String(error_description || error), 200);
     return res.redirect(
-      `${frontendUrl}/creator?oauth=error&message=${encodeURIComponent(error_description || error)}`
+      `${frontendUrl}/creator?oauth=error&message=${encodeURIComponent(safeMsg)}`
     );
   }
 
@@ -557,7 +570,7 @@ const handleGetCallback = async (req, res, next) => {
     if (existingOtherOwner) {
       return res.redirect(
         `${frontendUrl}/creator?oauth=error&message=${encodeURIComponent(
-          `This ${upperPlatform} channel is already linked to another creator profile (${existingOtherOwner.creatorProfile.user.name}).`
+          `This ${upperPlatform} channel is already linked to another creator account.`
         )}`
       );
     }
